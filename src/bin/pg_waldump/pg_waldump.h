@@ -26,6 +26,7 @@ typedef struct XLogDumpPrivate
 {
 	TimeLineID	timeline;
 	int			segsize;
+	char       *input_filename;
 	XLogRecPtr	startptr;
 	XLogRecPtr	endptr;
 	bool		endptr_reached;

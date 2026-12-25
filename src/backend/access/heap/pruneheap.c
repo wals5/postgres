@@ -2650,9 +2650,9 @@ log_heap_prune_and_freeze(Relation relation, Buffer buffer,
 	regbuf_flags_heap = REGBUF_STANDARD;
 
 	/*
-	 * We can avoid an FPI of the heap page if the only modification we are
-	 * making to it is to set PD_ALL_VISIBLE and checksums/wal_log_hints are
-	 * disabled.
+	 * Neon needs an LSN on every heap change, including PD_ALL_VISIBLE,
+	 * so a remote page can be reconstructed at the right record boundary.
+	 * Keep normal FPI eligibility for these changes.
 	 *
 	 * However, if the page has never been WAL-logged (LSN is invalid), we
 	 * must force an FPI regardless.  This can happen when another backend
@@ -2663,7 +2663,7 @@ log_heap_prune_and_freeze(Relation relation, Buffer buffer,
 	 */
 	if (!XLogRecPtrIsValid(PageGetLSN(heap_page)))
 		regbuf_flags_heap |= REGBUF_FORCE_IMAGE;
-	else if (!do_prune && nfrozen == 0 && (!do_set_vm || !XLogHintBitIsNeeded()))
+	else if (!do_prune && nfrozen == 0 && !do_set_vm)
 	{
 		regbuf_flags_heap |= REGBUF_NO_IMAGE;
 		heap_fpi_allowed = false;

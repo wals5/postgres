@@ -415,16 +415,10 @@ pgaio_io_resowner_register(PgAioHandle *ioh, struct ResourceOwnerData *resowner)
 	ioh->resowner = resowner;
 }
 
-/*
- * Stage IO for execution and, if appropriate, submit it immediately.
- *
- * Should only be called from pgaio_io_start_*().
- */
-void
-pgaio_io_stage(PgAioHandle *ioh, PgAioOp op)
+/* Prepare the handle and run all stage callbacks with interrupts held. */
+static inline void
+pgaio_io_stage_begin(PgAioHandle *ioh, PgAioOp op)
 {
-	bool		needs_synchronous;
-
 	Assert(ioh->state == PGAIO_HS_HANDED_OUT);
 	Assert(pgaio_my_backend->handed_out_io == ioh);
 	Assert(pgaio_io_has_target(ioh));
@@ -447,6 +441,42 @@ pgaio_io_stage(PgAioHandle *ioh, PgAioOp op)
 	pgaio_io_call_stage(ioh);
 
 	pgaio_io_update_state(ioh, PGAIO_HS_STAGED);
+}
+
+/*
+ * Neon storage managers may have already supplied the requested blocks
+ * from a page service or an in-memory page.  Finish the buffer manager's
+ * normal AIO protocol without handing a file descriptor to an IO worker.
+ * There is no md callback, so the result is already in units of blocks.
+ */
+void
+pgaio_io_complete_readv(PgAioHandle *ioh, BlockNumber nblocks)
+{
+	Assert(ioh->op == PGAIO_OP_INVALID);
+	Assert(nblocks > 0 && nblocks <= INT_MAX);
+
+	ioh->op_data.read.fd = -1;
+	ioh->op_data.read.offset = 0;
+	ioh->op_data.read.iov_length = 0;
+	pgaio_io_stage_begin(ioh, PGAIO_OP_READV);
+	pgaio_io_prepare_submit(ioh);
+	START_CRIT_SECTION();
+	pgaio_io_process_completion(ioh, (int) nblocks);
+	END_CRIT_SECTION();
+	RESUME_INTERRUPTS();
+}
+
+/*
+ * Stage IO for execution and, if appropriate, submit it immediately.
+ *
+ * Should only be called from pgaio_io_start_*().
+ */
+void
+pgaio_io_stage(PgAioHandle *ioh, PgAioOp op)
+{
+	bool		needs_synchronous;
+
+	pgaio_io_stage_begin(ioh, op);
 
 	/*
 	 * Synchronous execution has to be executed, well, synchronously, so check

@@ -279,6 +279,7 @@ extern PgAioHandle *pgaio_io_acquire(struct ResourceOwnerData *resowner, PgAioRe
 extern PgAioHandle *pgaio_io_acquire_nb(struct ResourceOwnerData *resowner, PgAioReturn *ret);
 
 extern void pgaio_io_release(PgAioHandle *ioh);
+extern void pgaio_io_complete_readv(PgAioHandle *ioh, BlockNumber nblocks);
 struct dlist_node;
 extern void pgaio_io_release_resowner(struct dlist_node *ioh_node, bool on_error);
 
